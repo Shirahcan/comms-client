@@ -1,0 +1,125 @@
+<?php
+
+namespace Shirahcan\CommsClient;
+
+use GuzzleHttp\Client as Guzzle;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Exception\GuzzleException;
+use Shirahcan\CommsClient\Exceptions\CommsRequestRejected;
+use Shirahcan\CommsClient\Exceptions\CommsServiceException;
+use Shirahcan\CommsClient\Exceptions\CommsServiceUnavailable;
+use Shirahcan\CommsClient\Exceptions\CommsUnauthorized;
+
+/**
+ * Talks to comms-service over loopback.
+ *
+ * ⚠ IT HOLDS NO META OR TWILIO CREDENTIAL, AND MUST NEVER LEARN HOW TO. A client that carried its
+ * own token "as a fallback" would recreate per-product WhatsApp integrations with no shared record.
+ * If the service is unreachable, that is an outage to report ({@see CommsServiceUnavailable}).
+ */
+class CommsServiceClient implements CommsClient
+{
+    public function __construct(
+        private string $baseUrl,
+        private string $trustKey,
+        private int $timeout = 15,
+        private ?Guzzle $http = null,
+    ) {
+        $this->http ??= new Guzzle(['base_uri' => rtrim($this->baseUrl, '/').'/', 'timeout' => $this->timeout]);
+    }
+
+    public function whoami(): string
+    {
+        return (string) ($this->request('GET', 'api/v1/whoami')['product'] ?? '');
+    }
+
+    public function sendText(string $to, string $body, ?string $contextId = null, ?string $productRef = null, string $numberRole = 'primary'): CommsMessage
+    {
+        return $this->sendMessage([
+            'to' => $to, 'kind' => 'text', 'body' => $body,
+            'context_id' => $contextId, 'product_ref' => $productRef, 'number_role' => $numberRole,
+        ]);
+    }
+
+    public function sendTemplate(string $to, string $name, string $language, array $params = [], ?string $buttonUrlSuffix = null, ?string $productRef = null, string $numberRole = 'primary'): CommsMessage
+    {
+        return $this->sendMessage([
+            'to' => $to, 'kind' => 'template',
+            'template' => array_filter([
+                'name' => $name,
+                'language' => $language,
+                'params' => array_values(array_map('strval', $params)),
+                'button_url_suffix' => $buttonUrlSuffix,
+            ], fn ($v) => $v !== null && $v !== []),
+            'product_ref' => $productRef, 'number_role' => $numberRole,
+        ]);
+    }
+
+    public function sendInteractive(string $to, array $interactive, ?string $contextId = null, ?string $productRef = null, string $numberRole = 'primary'): CommsMessage
+    {
+        return $this->sendMessage([
+            'to' => $to, 'kind' => 'interactive', 'interactive' => $interactive,
+            'context_id' => $contextId, 'product_ref' => $productRef, 'number_role' => $numberRole,
+        ]);
+    }
+
+    public function message(string $id): CommsMessage
+    {
+        return CommsMessage::fromArray((array) ($this->request('GET', 'api/v1/whatsapp/messages/'.rawurlencode($id))['message'] ?? []));
+    }
+
+    private function sendMessage(array $body): CommsMessage
+    {
+        $data = $this->request('POST', 'api/v1/whatsapp/messages', array_filter($body, fn ($v) => $v !== null));
+
+        return CommsMessage::fromArray((array) ($data['message'] ?? []));
+    }
+
+    private function request(string $method, string $path, array $json = []): array
+    {
+        $options = [
+            'headers' => ['Authorization' => 'Bearer '.$this->trustKey, 'Accept' => 'application/json'],
+            'http_errors' => false,
+        ];
+        if ($json !== []) {
+            $options['json'] = $json;
+        }
+
+        try {
+            $response = $this->http->request($method, $path, $options);
+        } catch (ConnectException $e) {
+            throw new CommsServiceUnavailable('comms-service is unreachable: '.$e->getMessage(), 'unreachable');
+        } catch (GuzzleException $e) {
+            throw new CommsServiceUnavailable('comms-service request failed: '.$e->getMessage(), 'transport');
+        }
+
+        $data = json_decode((string) $response->getBody(), true);
+        $data = is_array($data) ? $data : [];
+        $status = $response->getStatusCode();
+
+        if ($status >= 200 && $status < 300) {
+            return $data;
+        }
+
+        throw self::errorFor($status, $data);
+    }
+
+    /** ONE translation from the service's answers to the typed exceptions. */
+    public static function errorFor(int $status, array $data): CommsServiceException
+    {
+        $code = is_string($data['error'] ?? null) ? $data['error'] : null;
+        // On a refused send `message` is the service's record of the attempt, not text.
+        $detail = match (true) {
+            is_string($data['detail'] ?? null) => $data['detail'],
+            is_string($data['message'] ?? null) => $data['message'],
+            default => "comms-service answered {$status}",
+        };
+        $record = is_array($data['message'] ?? null) ? CommsMessage::fromArray($data['message']) : null;
+
+        return match (true) {
+            $status === 401 => new CommsUnauthorized('comms-service refused this product\'s trust key.', $code ?? 'unauthorized', $status),
+            $status === 503 || $status === 429 || $status >= 500 => new CommsServiceUnavailable($detail, $code ?? 'unavailable', $status, $record),
+            default => new CommsRequestRejected($detail, $code ?? ($status === 422 ? 'invalid' : 'rejected'), $status, $record),
+        };
+    }
+}
