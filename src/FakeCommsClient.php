@@ -57,6 +57,61 @@ final class FakeCommsClient implements CommsClient
         return $this->messages[$id] ?? throw new CommsRequestRejected('not found', 'not_found', 404);
     }
 
+    /** @var array<string, array<string, ?string>> */
+    public array $enrolments = [];
+
+    /** The fake's code is always 123456; `failNext()` / `rejectNext()` make the send fail. */
+    public function startEnrolment(string $personRef, string $phone, string $templateName, string $language): EnrolmentResult
+    {
+        if ($this->next !== null) {
+            $e = $this->next;
+            $this->next = null;
+
+            return new EnrolmentResult('send_failed', $this->enrolment($personRef), $e->errorCode);
+        }
+
+        $current = $this->enrolments[$personRef] ?? ['phone' => null, 'consent' => null];
+        $this->enrolments[$personRef] = ['pending' => $phone, 'code' => '123456', 'state' => 'code_sent'] + $current;
+        $this->sent[] = ['kind' => 'template', 'to' => $phone, 'name' => $templateName, 'language' => $language, 'params' => ['[verification code]'], 'productRef' => "enrolment:{$personRef}", 'numberRole' => 'primary'];
+
+        return new EnrolmentResult('started', $this->enrolment($personRef));
+    }
+
+    public function verifyEnrolment(string $personRef, string $code, string $consentText): EnrolmentResult
+    {
+        $e = $this->enrolments[$personRef] ?? null;
+        if ($e === null || ($e['pending'] ?? null) === null) {
+            return new EnrolmentResult('no_code', $this->enrolment($personRef));
+        }
+        if ($code !== $e['code']) {
+            return new EnrolmentResult('wrong_code', $this->enrolment($personRef));
+        }
+
+        $this->enrolments[$personRef] = ['phone' => $e['pending'], 'pending' => null, 'code' => null, 'state' => 'verified', 'consent' => $consentText];
+
+        return new EnrolmentResult('verified', $this->enrolment($personRef));
+    }
+
+    public function stopEnrolment(string $personRef): ?CommsEnrolment
+    {
+        if (! isset($this->enrolments[$personRef])) {
+            return null;
+        }
+        $this->enrolments[$personRef]['state'] = 'stopped';
+
+        return $this->enrolment($personRef);
+    }
+
+    public function enrolment(string $personRef): ?CommsEnrolment
+    {
+        $e = $this->enrolments[$personRef] ?? null;
+
+        return $e === null ? null : CommsEnrolment::fromArray([
+            'person_ref' => $personRef, 'state' => $e['state'], 'phone' => $e['phone'] ?? null,
+            'pending_phone' => $e['pending'] ?? null, 'stopped_via' => $e['state'] === 'stopped' ? 'product' : null,
+        ]);
+    }
+
     /** @return list<array<string, mixed>> the sends of one kind */
     public function sentOf(string $kind): array
     {

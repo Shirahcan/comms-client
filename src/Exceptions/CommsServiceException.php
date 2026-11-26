@@ -21,6 +21,8 @@ class CommsServiceException extends RuntimeException
         public readonly ?string $errorCode = null,
         public readonly int $status = 0,
         public readonly ?CommsMessage $record = null,
+        /** The service's whole answer, for steps that report an `outcome` on refusal. */
+        public readonly ?array $outcomeBody = null,
     ) {
         parent::__construct($message);
     }

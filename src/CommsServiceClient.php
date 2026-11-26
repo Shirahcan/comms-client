@@ -68,6 +68,50 @@ class CommsServiceClient implements CommsClient
         return CommsMessage::fromArray((array) ($this->request('GET', 'api/v1/whatsapp/messages/'.rawurlencode($id))['message'] ?? []));
     }
 
+    public function startEnrolment(string $personRef, string $phone, string $templateName, string $language): EnrolmentResult
+    {
+        return $this->enrolmentStep('start', [
+            'person_ref' => $personRef, 'phone' => $phone,
+            'template' => ['name' => $templateName, 'language' => $language],
+        ]);
+    }
+
+    public function verifyEnrolment(string $personRef, string $code, string $consentText): EnrolmentResult
+    {
+        return $this->enrolmentStep('verify', ['person_ref' => $personRef, 'code' => $code, 'consent_text' => $consentText]);
+    }
+
+    public function stopEnrolment(string $personRef): ?CommsEnrolment
+    {
+        $data = $this->request('POST', 'api/v1/enrolments/stop', ['person_ref' => $personRef]);
+
+        return is_array($data['enrolment'] ?? null) ? CommsEnrolment::fromArray($data['enrolment']) : null;
+    }
+
+    public function enrolment(string $personRef): ?CommsEnrolment
+    {
+        $data = $this->request('GET', 'api/v1/enrolments/'.rawurlencode($personRef));
+
+        return is_array($data['enrolment'] ?? null) ? CommsEnrolment::fromArray($data['enrolment']) : null;
+    }
+
+    /**
+     * A sign-up step answers 200 on success and 422/429 with an `outcome` on a refusal the person
+     * can act on; those come back as results. Anything else (401, 5xx, validation) still throws.
+     */
+    private function enrolmentStep(string $action, array $body): EnrolmentResult
+    {
+        try {
+            return EnrolmentResult::fromArray($this->request('POST', 'api/v1/enrolments/'.$action, $body));
+        } catch (CommsServiceException $e) {
+            if ($e->outcomeBody !== null && isset($e->outcomeBody['outcome'])) {
+                return EnrolmentResult::fromArray($e->outcomeBody);
+            }
+
+            throw $e;
+        }
+    }
+
     private function sendMessage(array $body): CommsMessage
     {
         $data = $this->request('POST', 'api/v1/whatsapp/messages', array_filter($body, fn ($v) => $v !== null));
@@ -116,10 +160,12 @@ class CommsServiceClient implements CommsClient
         };
         $record = is_array($data['message'] ?? null) ? CommsMessage::fromArray($data['message']) : null;
 
+        $body = isset($data['outcome']) ? $data : null;
+
         return match (true) {
             $status === 401 => new CommsUnauthorized('comms-service refused this product\'s trust key.', $code ?? 'unauthorized', $status),
-            $status === 503 || $status === 429 || $status >= 500 => new CommsServiceUnavailable($detail, $code ?? 'unavailable', $status, $record),
-            default => new CommsRequestRejected($detail, $code ?? ($status === 422 ? 'invalid' : 'rejected'), $status, $record),
+            $status === 503 || $status === 429 || $status >= 500 => new CommsServiceUnavailable($detail, $code ?? 'unavailable', $status, $record, $body),
+            default => new CommsRequestRejected($detail, $code ?? ($status === 422 ? 'invalid' : 'rejected'), $status, $record, $body),
         };
     }
 }

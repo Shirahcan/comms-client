@@ -35,4 +35,19 @@ interface CommsClient
 
     /** One of this product's messages by the service's id. */
     public function message(string $id): CommsMessage;
+
+    /**
+     * Send a sign-up code to `$phone` with the product's approved authentication template.
+     * A refusal on the merits (throttled, undeliverable) comes back as an outcome, not an exception.
+     */
+    public function startEnrolment(string $personRef, string $phone, string $templateName, string $language): EnrolmentResult;
+
+    /** Check the typed code; `$consentText` is the exact wording the person agreed to (CASL). */
+    public function verifyEnrolment(string $personRef, string $code, string $consentText): EnrolmentResult;
+
+    /** The person turned WhatsApp off in the product. Idempotent. */
+    public function stopEnrolment(string $personRef): ?CommsEnrolment;
+
+    /** The person's sign-up, or null when they never started one. */
+    public function enrolment(string $personRef): ?CommsEnrolment;
 }
