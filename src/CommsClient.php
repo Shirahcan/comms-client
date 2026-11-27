@@ -50,4 +50,23 @@ interface CommsClient
 
     /** The person's sign-up, or null when they never started one. */
     public function enrolment(string $personRef): ?CommsEnrolment;
+
+    /**
+     * Submit a WhatsApp template for Meta's review. `$template` is the service's shape: name, category
+     * (utility|authentication), language, body with {{1}}..{{n}}, examples (one per placeholder), and
+     * optionally button {text, url, example}. The service adds the product prefix to the name.
+     * Meta's verdict arrives later as a `template.status` event.
+     *
+     * @return array{id: string, name: string, language: string, category: string, status: string}
+     *
+     * @throws Exceptions\CommsRequestRejected `invalid` (what to fix is in the message) or Meta's reason
+     */
+    public function submitTemplate(array $template): array;
+
+    /**
+     * This product's templates as Meta holds them.
+     *
+     * @return list<array{id: string, name: string, language: string, category: ?string, status: string, rejected_reason: ?string}>
+     */
+    public function templates(): array;
 }

@@ -112,6 +112,31 @@ final class FakeCommsClient implements CommsClient
         ]);
     }
 
+    /** @var list<array<string, mixed>> templates submitted, newest last, as the service returns them */
+    public array $templates = [];
+
+    public function submitTemplate(array $template): array
+    {
+        if ($this->next !== null) {
+            $e = $this->next;
+            $this->next = null;
+
+            throw $e;
+        }
+
+        $name = str_starts_with((string) $template['name'], $this->product.'_') ? (string) $template['name'] : $this->product.'_'.$template['name'];
+        $row = ['id' => (string) (1000 + count($this->templates)), 'name' => $name, 'language' => (string) $template['language'],
+            'category' => (string) $template['category'], 'status' => 'pending', 'rejected_reason' => null, 'submitted' => $template];
+        $this->templates[] = $row;
+
+        return array_intersect_key($row, array_flip(['id', 'name', 'language', 'category', 'status']));
+    }
+
+    public function templates(): array
+    {
+        return array_map(fn ($t) => array_diff_key($t, ['submitted' => 1]), array_reverse($this->templates));
+    }
+
     /** @return list<array<string, mixed>> the sends of one kind */
     public function sentOf(string $kind): array
     {

@@ -99,6 +99,16 @@ class CommsServiceClient implements CommsClient
      * A sign-up step answers 200 on success and 422/429 with an `outcome` on a refusal the person
      * can act on; those come back as results. Anything else (401, 5xx, validation) still throws.
      */
+    public function submitTemplate(array $template): array
+    {
+        return (array) ($this->request('POST', 'api/v1/whatsapp/templates', $template)['template'] ?? []);
+    }
+
+    public function templates(): array
+    {
+        return array_values((array) ($this->request('GET', 'api/v1/whatsapp/templates')['templates'] ?? []));
+    }
+
     private function enrolmentStep(string $action, array $body): EnrolmentResult
     {
         try {
