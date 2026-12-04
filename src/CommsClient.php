@@ -27,8 +27,10 @@ interface CommsClient
      * An approved template, allowed any time.
      *
      * @param  list<string>  $params  values for {{1}}, {{2}} ... in the template body
+     * @param  array{quiet?: bool, timezone?: string, bundle_key?: string}  $delivery  quiet hours (in the person's own
+     *         timezone) and bundling, both held by comms-service and configured per product (`comms:set-delivery`)
      */
-    public function sendTemplate(string $to, string $name, string $language, array $params = [], ?string $buttonUrlSuffix = null, ?string $productRef = null, string $numberRole = 'primary'): CommsMessage;
+    public function sendTemplate(string $to, string $name, string $language, array $params = [], ?string $buttonUrlSuffix = null, ?string $productRef = null, string $numberRole = 'primary', array $delivery = []): CommsMessage;
 
     /** Buttons or a list (Meta's `interactive` object). Inside the window only. */
     public function sendInteractive(string $to, array $interactive, ?string $contextId = null, ?string $productRef = null, string $numberRole = 'primary'): CommsMessage;

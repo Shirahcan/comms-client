@@ -67,6 +67,15 @@ class ClientTest extends TestCase
         ], $this->sentBody());
     }
 
+    public function test_send_template_asks_for_quiet_hours_and_a_bundle(): void
+    {
+        $this->client($this->json(202, ['message' => ['id' => 'u3', 'status' => 'scheduled']]))
+            ->sendTemplate('15551234567', 't', 'en', [], null, null, 'primary', ['quiet' => true, 'timezone' => 'America/Toronto', 'bundle_key' => 'conversation:c1']);
+
+        $body = $this->sentBody();
+        $this->assertSame([true, 'America/Toronto', 'conversation:c1'], [$body['quiet'], $body['timezone'], $body['bundle_key']]);
+    }
+
     public function test_send_text_omits_absent_fields(): void
     {
         $this->client($this->json(201, ['message' => ['id' => 'u2', 'status' => 'accepted']]))->sendText('15551234567', 'Hi');

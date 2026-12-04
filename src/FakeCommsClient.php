@@ -42,9 +42,9 @@ final class FakeCommsClient implements CommsClient
         return $this->record('text', compact('to', 'body', 'contextId', 'productRef', 'numberRole'));
     }
 
-    public function sendTemplate(string $to, string $name, string $language, array $params = [], ?string $buttonUrlSuffix = null, ?string $productRef = null, string $numberRole = 'primary'): CommsMessage
+    public function sendTemplate(string $to, string $name, string $language, array $params = [], ?string $buttonUrlSuffix = null, ?string $productRef = null, string $numberRole = 'primary', array $delivery = []): CommsMessage
     {
-        return $this->record('template', compact('to', 'name', 'language', 'params', 'buttonUrlSuffix', 'productRef', 'numberRole'));
+        return $this->record('template', compact('to', 'name', 'language', 'params', 'buttonUrlSuffix', 'productRef', 'numberRole', 'delivery'));
     }
 
     public function sendInteractive(string $to, array $interactive, ?string $contextId = null, ?string $productRef = null, string $numberRole = 'primary'): CommsMessage

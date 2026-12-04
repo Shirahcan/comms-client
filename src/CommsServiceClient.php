@@ -41,7 +41,7 @@ class CommsServiceClient implements CommsClient
         ]);
     }
 
-    public function sendTemplate(string $to, string $name, string $language, array $params = [], ?string $buttonUrlSuffix = null, ?string $productRef = null, string $numberRole = 'primary'): CommsMessage
+    public function sendTemplate(string $to, string $name, string $language, array $params = [], ?string $buttonUrlSuffix = null, ?string $productRef = null, string $numberRole = 'primary', array $delivery = []): CommsMessage
     {
         return $this->sendMessage([
             'to' => $to, 'kind' => 'template',
@@ -52,6 +52,11 @@ class CommsServiceClient implements CommsClient
                 'button_url_suffix' => $buttonUrlSuffix,
             ], fn ($v) => $v !== null && $v !== []),
             'product_ref' => $productRef, 'number_role' => $numberRole,
+            // Quiet hours and bundling (comms-service 3g): quiet + timezone hold an alert through the product's quiet
+            // window; one bundle_key for one number within the bundle window becomes one message.
+            'quiet' => isset($delivery['quiet']) ? (bool) $delivery['quiet'] : null,
+            'timezone' => $delivery['timezone'] ?? null,
+            'bundle_key' => $delivery['bundle_key'] ?? null,
         ]);
     }
 
