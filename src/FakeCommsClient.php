@@ -172,4 +172,44 @@ final class FakeCommsClient implements CommsClient
 
         return $message;
     }
+
+    /** false plays a real box: the sandbox calls answer null. */
+    public bool $sandbox = true;
+
+    /** @var list<array{from: string, text: ?string, button_id: ?string}> Replies sent as a phone. */
+    public array $replies = [];
+
+    public function sandboxMessages(string $phone): ?array
+    {
+        if (! $this->sandbox) {
+            return null;
+        }
+        $digits = ltrim($phone, '+');
+        $out = [];
+        foreach (array_reverse($this->sent, true) as $i => $s) {
+            if (ltrim((string) $s['to'], '+') !== $digits) {
+                continue;
+            }
+            $isCode = str_starts_with((string) ($s['productRef'] ?? ''), 'enrolment:');
+            $out[] = ['id' => $i + 1, 'wa_message_id' => 'wamid.fake.'.($i + 1), 'direction' => 'out', 'kind' => $s['kind'],
+                'body' => $s['body'] ?? ($isCode ? '[verification code]' : null), 'template_name' => $s['name'] ?? null, 'status' => 'delivered',
+                'carried' => ['type' => $s['kind'], 'template' => $s['name'] ?? null,
+                    // The fake's code is always 123456 (startEnrolment).
+                    'params' => $isCode ? [$this->enrolments[substr((string) $s['productRef'], 11)]['code'] ?? '123456'] : ($s['params'] ?? []),
+                    'button_url_suffix' => $s['buttonUrlSuffix'] ?? null]];
+        }
+
+        return $out;
+    }
+
+    public function sandboxReply(string $from, ?string $text = null, ?string $buttonId = null, ?string $buttonTitle = null, ?string $contextId = null): ?string
+    {
+        if (! $this->sandbox) {
+            return null;
+        }
+        $this->replies[] = ['from' => $from, 'text' => $text, 'button_id' => $buttonId];
+
+        return 'wamid.fake.in.'.count($this->replies);
+    }
 }
+

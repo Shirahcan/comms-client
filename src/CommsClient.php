@@ -69,4 +69,20 @@ interface CommsClient
      * @return list<array{id: string, name: string, language: string, category: ?string, status: string, rejected_reason: ?string}>
      */
     public function templates(): array;
+
+    /**
+     * The TEST box's WhatsApp, as a phone sees it (0.4.0; comms-service sandbox, Portify plan whatsapp-and-calls Sb):
+     * this product's messages to and from one number, newest first, each with `carried` (what the send held, a code's
+     * digits included). Null on a real box, where the sandbox does not exist (the service answers 404).
+     *
+     * @return list<array<string, mixed>>|null
+     */
+    public function sandboxMessages(string $phone): ?array;
+
+    /**
+     * Answer as that phone on the test box: a typed reply, or a tapped button (`$buttonId`). It enters through the real
+     * inbound path, so STOP ends an enrolment. Returns the reply's message id; null on a real box.
+     */
+    public function sandboxReply(string $from, ?string $text = null, ?string $buttonId = null, ?string $buttonTitle = null, ?string $contextId = null): ?string;
 }
+

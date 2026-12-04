@@ -109,7 +109,38 @@ class CommsServiceClient implements CommsClient
         return array_values((array) ($this->request('GET', 'api/v1/whatsapp/templates')['templates'] ?? []));
     }
 
-    private function enrolmentStep(string $action, array $body): EnrolmentResult
+    public function sandboxMessages(string $phone): ?array
+    {
+        try {
+            return array_values((array) ($this->request('GET', 'api/v1/sandbox/messages?phone='.rawurlencode($phone))['messages'] ?? []));
+        } catch (CommsRequestRejected $e) {
+            if ($e->status === 404) {
+                return null;
+            }
+
+            throw $e;
+        }
+    }
+
+    public function sandboxReply(string $from, ?string $text = null, ?string $buttonId = null, ?string $buttonTitle = null, ?string $contextId = null): ?string
+    {
+        try {
+            $data = $this->request('POST', 'api/v1/sandbox/reply', array_filter(
+                ['from' => $from, 'text' => $text, 'button_id' => $buttonId, 'button_title' => $buttonTitle, 'context' => $contextId],
+                fn ($v) => $v !== null,
+            ));
+        } catch (CommsRequestRejected $e) {
+            if ($e->status === 404) {
+                return null;
+            }
+
+            throw $e;
+        }
+
+        return isset($data['wa_message_id']) ? (string) $data['wa_message_id'] : null;
+    }
+
+        private function enrolmentStep(string $action, array $body): EnrolmentResult
     {
         try {
             return EnrolmentResult::fromArray($this->request('POST', 'api/v1/enrolments/'.$action, $body));

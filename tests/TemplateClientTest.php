@@ -77,4 +77,30 @@ class TemplateClientTest extends TestCase
         $this->expectException(CommsRequestRejected::class);
         $fake->submitTemplate(['name' => 'c', 'category' => 'utility', 'language' => 'en']);
     }
+
+    public function test_the_sandbox_reads_and_replies_and_a_real_box_answers_null(): void
+    {
+        $client = $this->client(
+            $this->json(200, ['messages' => [['id' => 1, 'carried' => ['params' => ['482913']]]]]),
+            $this->json(202, ['wa_message_id' => 'wamid.sandbox.in.x', 'status' => 'queued']),
+            $this->json(404, ['error' => 'not found']),
+        );
+
+        $this->assertSame('482913', $client->sandboxMessages('+15550100001')[0]['carried']['params'][0]);
+        $this->assertSame('wamid.sandbox.in.x', $client->sandboxReply('+15550100001', 'STOP'));
+        $this->assertNull($client->sandboxMessages('+15550100001'));
+        $this->assertSame('api/v1/sandbox/messages?phone=%2B15550100001', ltrim((string) $this->history[0]['request']->getUri()->getPath().'?'.$this->history[0]['request']->getUri()->getQuery(), '/'));
+        $this->assertSame(['from' => '+15550100001', 'text' => 'STOP'], json_decode((string) $this->history[1]['request']->getBody(), true));
+    }
+
+    public function test_the_fake_shows_the_code_it_sent(): void
+    {
+        $fake = new FakeCommsClient;
+        $fake->startEnrolment('u1', '+15550100001', 'portify_signup_code', 'en');
+
+        $this->assertSame('123456', $fake->sandboxMessages('+15550100001')[0]['carried']['params'][0]);
+        $fake->sandbox = false;
+        $this->assertNull($fake->sandboxMessages('+15550100001'));
+    }
 }
+
